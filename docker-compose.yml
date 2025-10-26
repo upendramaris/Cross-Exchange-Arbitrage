@@ -1,0 +1,91 @@
+version: '3.8'
+
+services:
+  # PostgreSQL database for persistent storage
+  db:
+    image: postgres:16-alpine
+    container_name: arbitrage_db
+    environment:
+      POSTGRES_USER: arbitrage
+      POSTGRES_PASSWORD: arbitrage
+      POSTGRES_DB: arb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arbitrage"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - arbitrage_network
+    restart: unless-stopped
+
+  # Redis for caching and real-time state
+  redis:
+    image: redis:7-alpine
+    container_name: arbitrage_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - arbitrage_network
+    restart: unless-stopped
+
+  # Arbitrage application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development  # Use development stage for local development
+    container_name: arbitrage_app
+    env_file:
+      - .env
+    environment:
+      # Override database and Redis URLs to use Docker service names
+      - DATABASE_URL=postgresql+asyncpg://arbitrage:arbitrage@db:5432/arb
+      - REDIS_URL=redis://redis:6379/0
+    ports:
+      - "8080:8080"  # API server
+      - "9090:9090"  # Prometheus metrics
+    volumes:
+      # Bind mount for development (hot reload)
+      - .:/app
+      # Exclude Python cache
+      - /app/__pycache__
+      - /app/.pytest_cache
+      - /app/.mypy_cache
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - arbitrage_network
+    restart: unless-stopped
+    # Uncomment for production
+    # healthcheck:
+    #   test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8080/health')"]
+    #   interval: 30s
+    #   timeout: 5s
+    #   retries: 3
+    #   start_period: 40s
+
+# Persistent volumes
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+# Network for inter-container communication
+networks:
+  arbitrage_network:
+    driver: bridge

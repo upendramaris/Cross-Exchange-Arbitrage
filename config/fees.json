@@ -1,0 +1,14 @@
+{
+  "binance": {
+    "maker_fee_bps": 2.0,
+    "taker_fee_bps": 4.0
+  },
+  "coinbase": {
+    "maker_fee_bps": 40.0,
+    "taker_fee_bps": 50.0
+  },
+  "kraken": {
+    "maker_fee_bps": 16.0,
+    "taker_fee_bps": 26.0
+  }
+}
